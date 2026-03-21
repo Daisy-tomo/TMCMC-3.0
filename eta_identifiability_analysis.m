@@ -118,45 +118,56 @@ for i = 1:n_params
     fprintf('\n');
 end
 
-% Cramér-Rao 下界：最小可达方差 = diag(inv(FIM))
+% Cramér-Rao 下界：最小可达方差 = diag(pinv(FIM))
+% 注：FIM 是 4×4，但输出仅 2 维，秩 ≤ 2，必须用伪逆（pinv）
 [FIM_eig_vec, FIM_eig_val] = eig(FIM);
 eig_vals = diag(FIM_eig_val);
-cond_FIM = max(eig_vals) / min(eig_vals);
+
+% 条件数：只考虑正特征值（剔除数值噪声引起的零/负特征值）
+pos_eigs = eig_vals(eig_vals > 0);
+if numel(pos_eigs) >= 2
+    cond_FIM = max(pos_eigs) / min(pos_eigs);
+elseif numel(pos_eigs) == 1
+    cond_FIM = Inf;   % 仅 1 个正特征值，秩严重不足
+else
+    cond_FIM = NaN;
+end
 
 fprintf('\n  FIM 特征值: ');
-fprintf('%.4e  ', eig_vals);
-fprintf('\n  FIM 条件数: %.4e\n', cond_FIM);
+fprintf('%.4e  ', sort(eig_vals, 'descend'));
+fprintf('\n  FIM 有效秩（正特征值个数）: %d / %d\n', numel(pos_eigs), n_params);
+fprintf('  FIM 条件数（仅正特征值）: %.4e\n', cond_FIM);
 
-if min(eig_vals) > 0
-    CovCR  = inv(FIM);
-    std_CR = sqrt(diag(CovCR));
-    rsd_CR = std_CR ./ theta_true(:);    % 相对标准差
+% 用伪逆计算 CR 下界（对秩亏 FIM 同样适用）
+CovCR  = pinv(FIM);
+std_CR = sqrt(abs(diag(CovCR)));   % abs 防止数值噪声
+rsd_CR = std_CR ./ theta_true(:);
 
-    fprintf('\n  Cramér-Rao 下界（最小估计不确定度）:\n');
-    fprintf('  %-12s %12s %12s %12s %12s\n', '参数', '真值', 'CR_std', 'CR_rsd(%)', '先验宽度');
-    for j = 1:n_params
-        prior_width = ub(j) - lb(j);
-        fprintf('  %-12s %12.4f %12.4e %12.4f %12.4f\n', ...
-            param_names{j}, theta_true(j), std_CR(j), rsd_CR(j)*100, prior_width);
-    end
+fprintf('\n  Cramér-Rao 下界（最小估计不确定度，基于 FIM 伪逆）:\n');
+fprintf('  %-12s %12s %12s %12s %12s\n', '参数', '真值', 'CR_std', 'CR_rsd(%)', '先验宽度');
+for j = 1:n_params
+    prior_width = ub(j) - lb(j);
+    fprintf('  %-12s %12.4f %12.4e %12.4f %12.4f\n', ...
+        param_names{j}, theta_true(j), std_CR(j), rsd_CR(j)*100, prior_width);
+end
 
-    % 参数相关矩阵（来自 FIM 逆）
-    Dmat   = diag(1 ./ sqrt(diag(CovCR)));
+% 参数相关矩阵（来自 FIM 伪逆）
+d_cov  = diag(CovCR);
+if all(d_cov > 0)
+    Dmat   = diag(1 ./ sqrt(d_cov));
     CorrCR = Dmat * CovCR * Dmat;
-
-    fprintf('\n  参数相关矩阵（基于 FIM 逆）:\n');
-    fprintf('  %12s', '');
-    for j = 1:n_params; fprintf('%12s', param_names{j}); end
-    fprintf('\n');
-    for i = 1:n_params
-        fprintf('  %12s', param_names{i});
-        for j = 1:n_params; fprintf('%12.4f', CorrCR(i,j)); end
-        fprintf('\n');
-    end
 else
-    warning('FIM 不满秩，参数结构上不可辨识');
-    CovCR  = Inf(n_params, n_params);
     CorrCR = NaN(n_params, n_params);
+end
+
+fprintf('\n  参数相关矩阵（基于 FIM 伪逆）:\n');
+fprintf('  %12s', '');
+for j = 1:n_params; fprintf('%12s', param_names{j}); end
+fprintf('\n');
+for i = 1:n_params
+    fprintf('  %12s', param_names{i});
+    for j = 1:n_params; fprintf('%12.4f', CorrCR(i,j)); end
+    fprintf('\n');
 end
 fprintf('\n');
 
@@ -321,7 +332,7 @@ for p = 1:n_pairs
 end
 
 sgtitle('2D 配对剖面似然等高线（其余参数固定在真值）', ...
-    'FontSize',13,'FontWeight','bold');
+    'FontSize',13,'FontWeight','bold','Interpreter','none');
 saveas(fig_2d, 'identifiability_2d_contours.png');
 fprintf('\n  图像已保存: identifiability_2d_contours.png\n\n');
 
