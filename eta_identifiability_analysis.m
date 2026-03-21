@@ -270,12 +270,12 @@ for j = 1:n_params
     yline(-2.0, 'k:', 'LineWidth', 0.8);
     ylim([-6, 0.5]);
     xlabel(param_labels_latex{j}, 'Interpreter','latex', 'FontSize',12);
-    if j == 1; ylabel('ln \it{L} (归一化)'); end
+    if j == 1; ylabel('ln L (归一化)', 'Interpreter','none'); end
     title(param_names{j}, 'Interpreter','none');
     grid on; box on;
 end
 
-sgtitle('1D 剖面似然（其余参数固定在真值）','FontSize',13,'FontWeight','bold');
+sgtitle('1D 剖面似然（其余参数固定在真值）','FontSize',13,'FontWeight','bold','Interpreter','none');
 saveas(fig_profile, 'identifiability_1d_profile.png');
 fprintf('\n  图像已保存: identifiability_1d_profile.png\n\n');
 
